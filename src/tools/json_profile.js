@@ -6,19 +6,27 @@ import { sanitizeData, assertPayloadSize } from '../sanitize.js';
 
 const PROFILE_DIR = path.join(os.homedir(), '.cvmaker-profiles');
 
-/** Only allow *.cv.json under homedir/tmpdir profile isolation. */
-function assertSafeProfilePath(filePath) {
-    // ponytail: path.resolve only — symlink escape out of home possible; upgrade: realpathSync + re-check
+/** Only allow *.cv.json under homedir/tmpdir after symlink resolution. */
+export function assertSafeProfilePath(filePath) {
     const resolved = path.resolve(filePath);
-    const home = os.homedir() + path.sep;
-    const tmp = os.tmpdir() + path.sep;
     if (!resolved.endsWith('.cv.json')) {
         throw new Error('Import path must end with .cv.json');
     }
-    if (!resolved.startsWith(home) && !resolved.startsWith(tmp)) {
+    let real;
+    try {
+        real = fs.realpathSync(resolved);
+    } catch {
+        throw new Error(`File not found: ${resolved}`);
+    }
+    if (!real.endsWith('.cv.json')) {
+        throw new Error('Import path must end with .cv.json');
+    }
+    const home = fs.realpathSync(os.homedir()) + path.sep;
+    const tmp = fs.realpathSync(os.tmpdir()) + path.sep;
+    if (!real.startsWith(home) && !real.startsWith(tmp)) {
         throw new Error('Import path must be under home or temp directory');
     }
-    return resolved;
+    return real;
 }
 
 export function registerJsonProfileTools(server) {
@@ -61,9 +69,6 @@ export function registerJsonProfileTools(server) {
         async ({ file_path }) => {
             try {
                 const resolved = assertSafeProfilePath(file_path);
-                if (!fs.existsSync(resolved)) {
-                    return { isError: true, content: [{ type: 'text', text: `File not found: ${resolved}` }] };
-                }
                 const data = fs.readFileSync(resolved, 'utf-8');
                 const parsed = JSON.parse(data);
                 assertPayloadSize(parsed);
