@@ -2,7 +2,24 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import { ExportCvJsonInputSchema, ImportCvJsonInputSchema } from '../schema.js';
-import { sanitizeData } from '../sanitize.js';
+import { sanitizeData, assertPayloadSize } from '../sanitize.js';
+
+const PROFILE_DIR = path.join(os.homedir(), '.cvmaker-profiles');
+
+/** Only allow *.cv.json under homedir/tmpdir profile isolation. */
+function assertSafeProfilePath(filePath) {
+    // ponytail: path.resolve only — symlink escape out of home possible; upgrade: realpathSync + re-check
+    const resolved = path.resolve(filePath);
+    const home = os.homedir() + path.sep;
+    const tmp = os.tmpdir() + path.sep;
+    if (!resolved.endsWith('.cv.json')) {
+        throw new Error('Import path must end with .cv.json');
+    }
+    if (!resolved.startsWith(home) && !resolved.startsWith(tmp)) {
+        throw new Error('Import path must be under home or temp directory');
+    }
+    return resolved;
+}
 
 export function registerJsonProfileTools(server) {
     // EXPORT CV
@@ -12,22 +29,19 @@ export function registerJsonProfileTools(server) {
         ExportCvJsonInputSchema.shape,
         async ({ cv, output_filename }) => {
             try {
+                assertPayloadSize(cv);
                 const sanitizedCv = sanitizeData(cv);
                 const nameSlug = (output_filename || sanitizedCv.personal.fullName || 'cv')
                     .replace(/[^a-z0-9_\-]/gi, '_')
                     .slice(0, 100);
-                
-                // Allow the user's home/desktop or default to temp. Let's just use CWD or /tmp.
-                // Since this is meant to be a profile, saving to CWD (where the user runs the MCP) or a specific absolute dir is better.
-                // To be safe, let's just use /tmp or a dedicated profile folder in the home directory.
-                const profileDir = path.join(os.homedir(), '.cvmaker-profiles');
-                if (!fs.existsSync(profileDir)) {
-                    fs.mkdirSync(profileDir, { recursive: true });
+
+                if (!fs.existsSync(PROFILE_DIR)) {
+                    fs.mkdirSync(PROFILE_DIR, { recursive: true });
                 }
-                
-                const filepath = path.join(profileDir, `${nameSlug}.cv.json`);
+
+                const filepath = path.join(PROFILE_DIR, `${nameSlug}.cv.json`);
                 fs.writeFileSync(filepath, JSON.stringify(sanitizedCv, null, 2), 'utf-8');
-                
+
                 return {
                     content: [
                         { type: 'text', text: `✅ CV Profile saved successfully!\n📄 Location: ${filepath}\nUse import_cv_json to load this profile later.` }
@@ -46,15 +60,18 @@ export function registerJsonProfileTools(server) {
         ImportCvJsonInputSchema.shape,
         async ({ file_path }) => {
             try {
-                if (!fs.existsSync(file_path)) {
-                    return { isError: true, content: [{ type: 'text', text: `File not found: ${file_path}` }] };
+                const resolved = assertSafeProfilePath(file_path);
+                if (!fs.existsSync(resolved)) {
+                    return { isError: true, content: [{ type: 'text', text: `File not found: ${resolved}` }] };
                 }
-                const data = fs.readFileSync(file_path, 'utf-8');
+                const data = fs.readFileSync(resolved, 'utf-8');
                 const parsed = JSON.parse(data);
-                
+                assertPayloadSize(parsed);
+                const sanitized = sanitizeData(parsed);
+
                 return {
                     content: [
-                        { type: 'text', text: `✅ CV Profile loaded successfully:\n\n${JSON.stringify(parsed, null, 2)}` }
+                        { type: 'text', text: `✅ CV Profile loaded successfully:\n\n${JSON.stringify(sanitized, null, 2)}` }
                     ]
                 };
             } catch (err) {

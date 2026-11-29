@@ -60,22 +60,8 @@ export async function getBrowserExecutable() {
     const browser = Browser.CHROME; // Use Chrome for best compatibility with our PDF rendering
     const buildId = await resolveBuildId(browser, browserPlatform, 'latest');
 
-    const installPath = path.join(CACHE_DIR, buildId);
-    const executablePath = path.join(installPath, 'chrome'); // This varies by platform, but @puppeteer/browsers helps
-
-    if (!fs.existsSync(installPath)) {
-        process.stderr.write(`[cvmaker-mcp] Downloading Chromium (version: ${buildId}). This only happens once...\n`);
-        await install({
-            browser,
-            buildId,
-            cacheDir: CACHE_DIR,
-            platform: browserPlatform,
-        });
-        process.stderr.write(`[cvmaker-mcp] Download complete!\n`);
-    }
-
-    // After install, we need to find the actual executable inside the cache
-    // The install() call returns the structure, but we can also resolve it
+    process.stderr.write(`[cvmaker-mcp] Ensuring Chromium (version: ${buildId})...\n`);
+    // install() is idempotent — reuses cache when already present
     const installedBrowser = await install({
         browser,
         buildId,

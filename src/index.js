@@ -21,7 +21,7 @@ import { registerExtractResume } from './tools/extract_resume.js';
 
 const server = new McpServer({
     name: 'cvmaker-mcp',
-    version: '1.1.0',
+    version: '1.1.1',
 });
 
 // Register tools
