@@ -24,7 +24,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@puppeteer/browsers": "^3.3.0",
-    "puppeteer-core": "^25.19.0",
+    "puppeteer-core": "^26.0.0",
     "zod": "^4.6.7"
   },
   "engines": {
